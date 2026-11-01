@@ -574,17 +574,15 @@ int hookField(PACKAGENAME4patch packageName, const char *offsetHex, const char *
     int pid = getPID(packageName);
     if (pid == 0) return -1;
 
-    char temp_path[256]; 
+    char temp_path[256];
     long module_bases[MAX_FOUND_MODULES];
     int modules_count = getSharedLibMulti(pid, moduleName, module_bases, temp_path, sizeof(temp_path));
     if (modules_count == 0) return -1;
 
     long offset = 0, offset2 = 0;
     if (!parseOffset(offsetHex, &offset) || !parseOffset(offset2Hex, &offset2)) return -1;
-    if (offset2 < 0 || offset2 > 0x3FFC || offset2 % 4 != 0) return -1; 
-
+    if (offset2 < 0 || offset2 > 0x3FFC || offset2 % 4 != 0) return -1;
     unsigned int final_value_raw = 0;
-
     if (strchr(valStr, '.') != NULL) {
         float f_val = strtof(valStr, NULL);
         memcpy(&final_value_raw, &f_val, sizeof(float));
@@ -592,49 +590,34 @@ int hookField(PACKAGENAME4patch packageName, const char *offsetHex, const char *
         long i_val = strtol(valStr, NULL, 0);
         final_value_raw = (unsigned int)i_val;
     }
-    
-    unsigned char patch_bytes[16]; 
-    unsigned int ldr_instruction = 0x18000061; 
-    unsigned int imm12 = (unsigned int)offset2 / 4;
-    unsigned int str_instruction = 0xB9000001 | (imm12 << 10);
-    unsigned int ret_instruction = 0xD65F03C0; 
+    unsigned int code[4];
+    int n = buildMovW1(final_value_raw, code);
+    code[n++] = 0xB9000001 | (((unsigned int)offset2 / 4) << 10);
+    code[n++] = 0xD65F03C0;                                       
+    size_t patch_size = (size_t)n * 4;
 
-    patch_bytes[0] = (unsigned char)(ldr_instruction & 0xFF);
-    patch_bytes[1] = (unsigned char)((ldr_instruction >> 8) & 0xFF);
-    patch_bytes[2] = (unsigned char)((ldr_instruction >> 16) & 0xFF);
-    patch_bytes[3] = (unsigned char)((ldr_instruction >> 24) & 0xFF);
-  
-    patch_bytes[4] = (unsigned char)(str_instruction & 0xFF);
-    patch_bytes[5] = (unsigned char)((str_instruction >> 8) & 0xFF);
-    patch_bytes[6] = (unsigned char)((str_instruction >> 16) & 0xFF);
-    patch_bytes[7] = (unsigned char)((str_instruction >> 24) & 0xFF);
-    
-    patch_bytes[8] = (unsigned char)(ret_instruction & 0xFF);
-    patch_bytes[9] = (unsigned char)((ret_instruction >> 8) & 0xFF);
-    patch_bytes[10] = (unsigned char)((ret_instruction >> 16) & 0xFF);
-    patch_bytes[11] = (unsigned char)((ret_instruction >> 24) & 0xFF);
-
-    patch_bytes[12] = (unsigned char)(final_value_raw & 0xFF);
-    patch_bytes[13] = (unsigned char)((final_value_raw >> 8) & 0xFF);
-    patch_bytes[14] = (unsigned char)((final_value_raw >> 16) & 0xFF);
-    patch_bytes[15] = (unsigned char)((final_value_raw >> 24) & 0xFF);
+    unsigned char patch_bytes[16];
+    memcpy(patch_bytes, code, patch_size);
 
     char mem_path[64];
     snprintf(mem_path, sizeof(mem_path), "/proc/%d/mem", pid);
     mem_handle = open(mem_path, O_RDWR);
-    if (mem_handle == -1) return -1; 
+    if (mem_handle == -1) return -1;
 
     int result = -1;
+
+    kill(pid, SIGSTOP);
     for (int i = 0; i < modules_count; i++) {
-        long target_address = module_bases[i] + offset; 
-        
+        long target_address = module_bases[i] + offset;
+
         memoryBackup(mem_handle, target_address, 16);
 
-        if (WriteBaseHex(target_address, patch_bytes, 16) == 0) {
+        if (WriteBaseHex(target_address, patch_bytes, patch_size) == 0) {
             result = 0;
         }
     }
-    
+    kill(pid, SIGCONT); 
+
     close(mem_handle);
     return result;
 }
