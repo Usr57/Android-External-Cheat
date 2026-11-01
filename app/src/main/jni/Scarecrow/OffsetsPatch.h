@@ -523,7 +523,6 @@ int resPatch(PACKAGENAME4patch packageName, const char *offsetHex, const char *o
     return result;
 }
 
-
 int hookMethod(PACKAGENAME4patch packageName, const char *offset1Hex, const char *offset2Hex, const char *moduleName) {
     int pid = getPID(packageName);
     if (pid == 0) return -1;
@@ -569,6 +568,15 @@ int hookMethod(PACKAGENAME4patch packageName, const char *offset1Hex, const char
     return result;
 }
 
+static int buildMovW1(unsigned int v, unsigned int *out) {
+    unsigned int lo = v & 0xFFFF, hi = v >> 16;
+    if (hi == 0)      { out[0] = 0x52800001 | (lo << 5); return 1; }               // MOVZ W1,#lo
+    if (lo == 0)      { out[0] = 0x52A00001 | (hi << 5); return 1; }               // MOVZ W1,#hi,LSL#16
+    if (hi == 0xFFFF) { out[0] = 0x12800001 | ((~lo & 0xFFFF) << 5); return 1; }   // MOVN W1,#~lo
+    out[0] = 0x52800001 | (lo << 5);                                               // MOVZ W1,#lo
+    out[1] = 0x72A00001 | (hi << 5);                                               // MOVK W1,#hi,LSL#16
+    return 2;
+}
 
 int hookField(PACKAGENAME4patch packageName, const char *offsetHex, const char *valStr, const char *offset2Hex, const char *moduleName) {
     int pid = getPID(packageName);
