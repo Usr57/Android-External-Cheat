@@ -105,8 +105,6 @@ public class Ui extends Service {
     String buttonTextColor = "#FFFFFFFF";
     String buttonPressedColor = "#35FFFFFF";
     String numberColor = "#FFFFFF";
-	int textGlowColor = Color.WHITE;
-	float textGlowRadius = 10.0f;
     String filePath = "/data/data/" + MainActivity.packageGame + "/files/Shader.txt";
     boolean firstClick = false, secondClick = false;
     Button btn;
@@ -143,7 +141,7 @@ public class Ui extends Service {
         super.onCreate();
         instance = this;
         sharedPreferences = getSharedPreferences("config", Context.MODE_PRIVATE);
-        enableAnimation = sharedPreferences.getBoolean("enableAnimation", false);
+        enableAnimation = sharedPreferences.getBoolean("enableAnimation", true);
         enableBottomAnimation = sharedPreferences.getBoolean("enableBottomAnimation", false);
         enableBottom = sharedPreferences.getBoolean("enableBottom", false);
         if (!enableAnimation) {
@@ -179,15 +177,6 @@ public class Ui extends Service {
         return alphaAnimation;
     }
 
-	private void glowText(TextView textView, int textColor) {
-        int glowColor;
-		if (textColor == Color.WHITE || textColor == Color.parseColor("#FFFFFFFF")) {
-			glowColor = textGlowColor;
-		} else {
-			glowColor = textColor;
-        }
-        textView.setShadowLayer(textGlowRadius, 0f, 0f, glowColor);
-	}
 
     public void initFloating() {
         Context baseContext = getBaseContext();
@@ -211,10 +200,9 @@ public class Ui extends Service {
 
         expandedView.setVisibility(View.GONE);
         expandedView.setAlpha(transparency);
-        expandedView.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        expandedView.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         titleTextView = new TextView(baseContext);
-		glowText(titleTextView, Color.WHITE);
         titleTextView.setTypeface(Typeface.DEFAULT_BOLD);
         titleTextView.setGravity(Gravity.CENTER_HORIZONTAL);
         titleTextView.setTextSize(20f);
@@ -307,19 +295,12 @@ public class Ui extends Service {
 					}
 					((GradientDrawable) expandedView.getBackground()).setColors(colors);
 
-					if (enableAnimation) {
-						titleTextView.setShadowLayer(textGlowRadius, 0f, 0f, animatedColor);
-					} else {
-						titleTextView.setShadowLayer(textGlowRadius, 0f, 0f, Color.WHITE);
-					}
 
 					for (TextView categoryTextView : categoryTextViews) {
 						if (enableAnimation) {
 							categoryTextView.setTextColor(animatedColor);
-							categoryTextView.setShadowLayer(textGlowRadius, 0f, 0f, animatedColor);
 						} else {
 							categoryTextView.setTextColor(Color.WHITE);
-							categoryTextView.setShadowLayer(textGlowRadius, 0f, 0f, Color.WHITE);
 						}
 					}
 				}
@@ -462,7 +443,6 @@ public class Ui extends Service {
         currentSubWindow = name;
 
         final Button toggle = new Button(Ui.this);
-        glowText(toggle, Color.WHITE);
         toggle.setText("▶ " + name + " ▶");
         toggle.setAllCaps(false);
         toggle.setTextColor(Color.parseColor(buttonTextColor));
@@ -478,7 +458,7 @@ public class Ui extends Service {
         toggle.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (isOpen[0]) {
+                    if (subWindowViews.containsKey(name)) {
                         closeSubWindow(name, toggle, isOpen);
                     } else {
                         openSubWindow(name, toggle, isOpen);
@@ -543,7 +523,6 @@ public class Ui extends Service {
             root.setForeground(dialogStroke);
 
             final TextView titleBtn = new TextView(Ui.this);
-            glowText(titleBtn, Color.WHITE);
             titleBtn.setTypeface(Typeface.DEFAULT_BOLD);
             titleBtn.setGravity(Gravity.CENTER_HORIZONTAL);
             titleBtn.setTextSize(titleTextSize);
@@ -675,11 +654,6 @@ public class Ui extends Service {
 							LinearLayout container = subWindowContainers.get(target);
 							if (container == null) return;
 							TextView tv = new TextView(Ui.this);
-							if (enableAnimation) {
-								glowText(tv, rainbowColors[0]);
-							} else {
-								glowText(tv, Color.WHITE);
-							}
 							tv.setBackgroundColor(Color.parseColor("#00FFFFFF"));
 							tv.setText(text);
 							tv.setGravity(16);
@@ -696,11 +670,6 @@ public class Ui extends Service {
         }
 
         TextView categoryTextView = new TextView(this);
-		if (enableAnimation) {
-			glowText(categoryTextView, rainbowColors[0]);
-		} else {
-			glowText(categoryTextView, Color.WHITE);
-		}
         categoryTextView.setBackgroundColor(Color.parseColor("#00FFFFFF"));
         categoryTextView.setText(text);
         categoryTextView.setGravity(16);
@@ -737,7 +706,6 @@ public class Ui extends Service {
 							seekBarContainer.setBackgroundColor(Color.TRANSPARENT);
 
 							final TextView seekBarLabel = new TextView(Ui.this);
-							glowText(seekBarLabel, Color.WHITE);
 							seekBarLabel.setText(Html.fromHtml("<font face='roboto'>" + feature + ": <font color='#FFFFFF'>" + progress + "</font>"));
 							seekBarLabel.setTextColor(Color.WHITE);
 							seekBarLabel.setTextSize(14);
@@ -785,7 +753,6 @@ public class Ui extends Service {
 		seekBarContainer.setBackgroundColor(Color.TRANSPARENT);
 
 		final TextView seekBarLabel = new TextView(this);
-		glowText(seekBarLabel, Color.WHITE);
 		seekBarLabel.setText(Html.fromHtml("<font face='roboto'>" + feature + ": <font color='#FFFFFF'>" + progress + "</font>"));
 		seekBarLabel.setTextColor(Color.WHITE);
 		seekBarLabel.setTextSize(14);
@@ -858,7 +825,6 @@ public class Ui extends Service {
 							if (container == null) return;
 
 							final Button button = new Button(Ui.this);
-							glowText(button, Color.WHITE);
 							LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT,
                                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -900,7 +866,6 @@ public class Ui extends Service {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         );
-		glowText(button, Color.WHITE);
         layoutParams.setMargins(0, 0, 0, 0);
         button.setLayoutParams(layoutParams);
 
@@ -947,7 +912,6 @@ public class Ui extends Service {
 							if (container == null) return;
 
 							final Button button = new Button(Ui.this);
-							glowText(button, Color.WHITE);
 							LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT,
                                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -991,7 +955,6 @@ public class Ui extends Service {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         );
-		glowText(button, Color.WHITE);
         layoutParams.setMargins(0, 0, 0, 0);
         button.setLayoutParams(layoutParams);
         button.setPadding(0, 0, 0, 0);
@@ -1037,7 +1000,6 @@ public class Ui extends Service {
         linearLayout.setLayoutParams(layoutParams);
 
         final Button button = new Button(this);
-		glowText(button, Color.WHITE);
         String string = "";
         button.setText(Html.fromHtml(featName + ": <font color='" + numberColor + "'>" + string + "</font>"));
 
@@ -1114,7 +1076,6 @@ public class Ui extends Service {
 		linearLayout.setLayoutParams(layoutParams);
 
 		final Button button = new Button(this);
-		glowText(button, Color.WHITE);
 
 		button.setText(Html.fromHtml(featName + ": <font color='" + numberColor + "'>" + items[0] + "</font>"));
 		button.setAllCaps(false);
@@ -1161,7 +1122,6 @@ public class Ui extends Service {
 		linearLayout.setLayoutParams(layoutParams);
 
 		final Button button = new Button(this);
-		glowText(button, Color.WHITE);
 		button.setText(Html.fromHtml(featName + ": <font color='" + numberColor + "'>Select...</font>"));
 		button.setAllCaps(false);
 		button.setLayoutParams(layoutParams);
@@ -1283,11 +1243,9 @@ public class Ui extends Service {
 					public void run() {
 						if (titleTextView != null) {
 							titleTextView.setTextColor(Color.WHITE);
-							titleTextView.setShadowLayer(textGlowRadius, 0f, 0f, Color.WHITE);
 						}
 						for (TextView categoryTextView : categoryTextViews) {
 							categoryTextView.setTextColor(Color.WHITE);
-							categoryTextView.setShadowLayer(textGlowRadius, 0f, 0f, Color.WHITE);
 						}
 						GradientDrawable strokeDrawable = (GradientDrawable) expandedView.getForeground();
 						if (strokeDrawable != null) strokeDrawable.setStroke(strokeThickness, Color.WHITE);
@@ -1315,10 +1273,8 @@ public class Ui extends Service {
 							colors[11] = animatedColor;
 						}
 						((GradientDrawable) expandedView.getBackground()).setColors(colors);
-						titleTextView.setShadowLayer(textGlowRadius, 0f, 0f, animatedColor);
 						for (TextView categoryTextView : categoryTextViews) {
 							categoryTextView.setTextColor(animatedColor);
-							categoryTextView.setShadowLayer(textGlowRadius, 0f, 0f, animatedColor);
 						}
 					}
 				});

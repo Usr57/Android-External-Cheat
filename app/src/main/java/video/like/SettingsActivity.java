@@ -34,8 +34,8 @@ public class SettingsActivity extends Activity {
 
         
 
-        boolean enableAnimation = sharedPreferences.getBoolean("enableAnimation", false);
-        rgbFlag = sharedPreferences.getBoolean("enableAnimation", false);
+        boolean enableAnimation = sharedPreferences.getBoolean("enableAnimation", true);
+        rgbFlag = sharedPreferences.getBoolean("enableAnimation", true);
         rgbCb.setChecked(enableAnimation);
 
         boolean enableBottomAnimation = sharedPreferences.getBoolean("enableBottomAnimation", false);

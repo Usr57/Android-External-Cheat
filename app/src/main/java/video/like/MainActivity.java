@@ -59,9 +59,9 @@ public class MainActivity extends Activity {
 				OutputStream outputStream = new FileOutputStream(outputPath);
 
 				byte[] mamkoByte = new byte[1024];
-				int sex;
-				while ((sex = inputStream.read(mamkoByte)) > 0) {
-					outputStream.write(mamkoByte, 0, sex);
+				int wr;
+				while ((wr = inputStream.read(mamkoByte)) > 0) {
+					outputStream.write(mamkoByte, 0, wr);
 				}
 				outputStream.close();
 				inputStream.close();
