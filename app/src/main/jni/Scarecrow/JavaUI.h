@@ -1,37 +1,84 @@
+#pragma once
 
 #include <jni.h>
 #include <sstream>
 #include <string>
+#include <functional>
+#include <unordered_map>
+#include <memory>
+#include <mutex>
+#include <thread>
 
-void Button(JNIEnv *env, jobject ctx, const char *name, int id){
+namespace ui {
+    struct Registry {
+        std::mutex mtx;
+        std::unordered_map<int, std::function<void(int)>> handlers;
+        int nextId = 1;
+    };
+    inline Registry &R() { static Registry r; return r; }
+
+    inline void Reset() {
+        std::lock_guard<std::mutex> l(R().mtx);
+        R().handlers.clear();
+        R().nextId = 1;
+    }
+
+    inline int Register(std::function<void(int)> fn) {
+        std::lock_guard<std::mutex> l(R().mtx);
+        int id = R().nextId++;
+        R().handlers[id] = std::move(fn);
+        return id;
+    }
+
+    inline void Dispatch(int id, int value) {
+        std::function<void(int)> fn;
+        {
+            std::lock_guard<std::mutex> l(R().mtx);
+            auto it = R().handlers.find(id);
+            if (it == R().handlers.end()) return;
+            fn = it->second;
+        }
+        fn(value);
+    }
+}
+
+inline void Button(JNIEnv *env, jobject ctx, const char *name, std::function<void(bool)> fn){
+    auto state = std::make_shared<bool>(false);
+    int id = ui::Register([state, fn](int) {
+        *state = !*state;
+        fn(*state);
+    });
+
     jclass BTN = env->GetObjectClass(ctx);
     jmethodID inter = env->GetMethodID(BTN,("addButton"),("(Ljava/lang/String;Lvideo/like/Ui$InterfaceBtn;)V"));
- 
     jmethodID BTNS = env->GetMethodID(BTN,("BTN"),("(I)Lvideo/like/Ui$InterfaceBtn;"));
 
     env->CallVoidMethod(ctx, inter, env->NewStringUTF(name), env->CallObjectMethod(ctx, BTNS, id));
 }
 
-void ButtonOnce(JNIEnv *env, jobject ctx, const char *name, int id){
+inline void ButtonOnce(JNIEnv *env, jobject ctx, const char *name, std::function<void()> fn){
+    int id = ui::Register([fn](int) { fn(); });
+
     jclass BTN = env->GetObjectClass(ctx);
     jmethodID inter = env->GetMethodID(BTN,("addButtonOnce"),("(Ljava/lang/String;Lvideo/like/Ui$InterfaceBtn;)V"));
- 
     jmethodID BTNS = env->GetMethodID(BTN,("BTN"),("(I)Lvideo/like/Ui$InterfaceBtn;"));
 
     env->CallVoidMethod(ctx, inter, env->NewStringUTF(name), env->CallObjectMethod(ctx, BTNS, id));
 }
 
+inline void Seekbar(JNIEnv *env, jobject ctx, const char *name, int min, int max, std::function<void(int)> fn){
+    int id = ui::Register(std::move(fn));
 
-void Seekbar (JNIEnv *env, jobject ctx, const char *name, int min, int max, int id){
     jclass Main = env->GetObjectClass(ctx);
     jmethodID skeed = env->GetMethodID(Main,("addSeekBar"),("(Ljava/lang/String;IILvideo/like/Ui$InterfaceInt;)V"));
-
     jmethodID INT = env->GetMethodID(Main,("INT"),("(I)Lvideo/like/Ui$InterfaceInt;"));
 
     env->CallVoidMethod(ctx, skeed, env->NewStringUTF(name),min,max, env->CallObjectMethod(ctx, INT, id));
 }
 
-void EditText(JNIEnv *env, jobject ctx, const char *name, int id) {
+inline void EditText(JNIEnv *env, jobject ctx, const char *name, std::function<void(int)> fn) {
+    int id = ui::Register(std::move(fn));
+
     jclass Main = env->GetObjectClass(ctx);
     jmethodID editTextMethod = env->GetMethodID(Main, ("addEditText"), ("(Ljava/lang/String;Lvideo/like/Ui$InterfaceStr;)V"));
     jmethodID STR = env->GetMethodID(Main, ("STR"), ("(I)Lvideo/like/Ui$InterfaceStr;"));
@@ -39,7 +86,9 @@ void EditText(JNIEnv *env, jobject ctx, const char *name, int id) {
     env->CallVoidMethod(ctx, editTextMethod, env->NewStringUTF(name), env->CallObjectMethod(ctx, STR, id));
 }
 
-void ModeSelector(JNIEnv *env, jobject ctx, const char *name, const char **items, int itemCount, int id) {
+inline void ModeSelector(JNIEnv *env, jobject ctx, const char *name, const char **items, int itemCount, std::function<void(int)> fn) {
+    int id = ui::Register(std::move(fn));
+
     jclass Main = env->GetObjectClass(ctx);
     jmethodID method = env->GetMethodID(Main, ("addSelector"), ("(Ljava/lang/String;[Ljava/lang/String;Lvideo/like/Ui$InterfaceInt;)V"));
     jmethodID INT = env->GetMethodID(Main, ("INT"), ("(I)Lvideo/like/Ui$InterfaceInt;"));
@@ -52,8 +101,9 @@ void ModeSelector(JNIEnv *env, jobject ctx, const char *name, const char **items
     env->CallVoidMethod(ctx, method, env->NewStringUTF(name), stringArray, env->CallObjectMethod(ctx, INT, id));
 }
 
+inline void ShaderSelector(JNIEnv *env, jobject ctx, const char *name, std::function<void(int)> fn) {
+    int id = ui::Register(std::move(fn));
 
-void ShaderSelector(JNIEnv *env, jobject ctx, const char *name, int id) {
     jclass Main = env->GetObjectClass(ctx);
     jmethodID method = env->GetMethodID(Main, ("addShaderSelector"), ("(Ljava/lang/String;Lvideo/like/Ui$InterfaceStr;)V"));
     jmethodID STR = env->GetMethodID(Main, ("STR"), ("(I)Lvideo/like/Ui$InterfaceStr;"));
@@ -62,13 +112,13 @@ void ShaderSelector(JNIEnv *env, jobject ctx, const char *name, int id) {
 }
 
 
-void Category(JNIEnv *env, jobject ctx, const char *name){
+inline void Category(JNIEnv *env, jobject ctx, const char *name){
     jclass Main = env->GetObjectClass(ctx);
     jmethodID AddCategory = env->GetMethodID(Main,("addCategory"),("(Ljava/lang/String;)V"));
     env->CallVoidMethod(ctx, AddCategory, env->NewStringUTF(name));
 }
 
-void Title(JNIEnv *env, jobject obj, const char* text){
+inline void Title(JNIEnv *env, jobject obj, const char* text){
     jclass textView = (*env).FindClass(("android/widget/TextView"));
     jmethodID setText = (*env).GetMethodID(textView, ("setText"), ("(Ljava/lang/CharSequence;)V"));
 
@@ -77,21 +127,21 @@ void Title(JNIEnv *env, jobject obj, const char* text){
 }
 
 
-void NewWindow(JNIEnv *env, jobject ctx, const char *name) {
+inline void NewWindow(JNIEnv *env, jobject ctx, const char *name) {
     jclass Main = env->GetObjectClass(ctx);
     jmethodID method = env->GetMethodID(Main, ("beginSubWindow"), ("(Ljava/lang/String;)V"));
     env->CallVoidMethod(ctx, method, env->NewStringUTF(name));
 }
 
 
-void CloseNewWindow(JNIEnv *env, jobject ctx, const char *name) {
+inline void CloseNewWindow(JNIEnv *env, jobject ctx, const char *name) {
     jclass Main = env->GetObjectClass(ctx);
     jmethodID method = env->GetMethodID(Main, ("endSubWindow"), ("(Ljava/lang/String;)V"));
     env->CallVoidMethod(ctx, method, env->NewStringUTF(name));
 }
 
 
-void setDialog(jobject ctx, JNIEnv *env, const char *title, const char *msg){
+inline void setDialog(jobject ctx, JNIEnv *env, const char *title, const char *msg){
     jclass Alert = env->FindClass(("android/app/AlertDialog$Builder"));
     jmethodID AlertCons = env->GetMethodID(Alert, ("<init>"), ("(Landroid/content/Context;)V"));
 
@@ -118,7 +168,7 @@ void setDialog(jobject ctx, JNIEnv *env, const char *title, const char *msg){
     env->CallVoidMethod(creaetob, show);
 }
 
-void Toast(JNIEnv *env, jobject thiz, const char *text, int length) {
+inline void Toast(JNIEnv *env, jobject thiz, const char *text, int length) {
     jstring jstr = env->NewStringUTF(text);
     jclass toast = env->FindClass(("android/widget/Toast"));
     jmethodID methodMakeText =env->GetStaticMethodID(toast,("makeText"),("(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;"));
@@ -127,7 +177,7 @@ void Toast(JNIEnv *env, jobject thiz, const char *text, int length) {
     env->CallVoidMethod(toastobj, methodShow);
 }
 
-void startActivityPermisson(JNIEnv *env, jobject ctx){
+inline void startActivityPermisson(JNIEnv *env, jobject ctx){
     jclass native_context = env->GetObjectClass(ctx);
     jmethodID startActivity = env->GetMethodID(native_context, ("startActivity"),("(Landroid/content/Intent;)V"));
 
@@ -140,6 +190,7 @@ void startActivityPermisson(JNIEnv *env, jobject ctx){
     pkgg << ("package:");
     pkgg << pkg;
     std::string pakg = pkgg.str();
+    env->ReleaseStringUTFChars(packetname, pkg);
 
     jclass Uri = env->FindClass(("android/net/Uri"));
     jmethodID Parce = env->GetStaticMethodID(Uri, ("parse"), ("(Ljava/lang/String;)Landroid/net/Uri;"));
@@ -152,7 +203,7 @@ void startActivityPermisson(JNIEnv *env, jobject ctx){
     env->CallVoidMethod(ctx, startActivity, intent);
 }
 
-void startInject(JNIEnv *env, jobject ctx){
+inline void startInject(JNIEnv *env, jobject ctx){
     jclass native_context = env->GetObjectClass(ctx);
     jclass intentClass = env->FindClass(("android/content/Intent"));
     jclass actionString = env->FindClass(("video/like/Ui"));
@@ -162,11 +213,10 @@ void startInject(JNIEnv *env, jobject ctx){
     env->CallObjectMethod(ctx, startActivityMethodId, intent);
 }
 
-void CheckFloatingPermison(JNIEnv *env, jobject ctx){
+inline void CheckFloatingPermison(JNIEnv *env, jobject ctx){
     jclass Settigs = env->FindClass(("android/provider/Settings"));
     jmethodID canDraw =env->GetStaticMethodID(Settigs,("canDrawOverlays"),("(Landroid/content/Context;)Z"));
     if (!env->CallStaticBooleanMethod(Settigs, canDraw, ctx)){
-        Toast(env,ctx,("Overlay permission is required in order to show injector menu. Restart the cheat after you allow permission"),1);
         Toast(env,ctx,("Overlay permission is required in order to show injector menu. Restart the cheat after you allow permission"),1);
         startActivityPermisson(env, ctx);
         return;
