@@ -32,8 +32,9 @@ void executeMemoryLib() {
     std::string executerArm = filePath + "executer";
     runCommandAsRoot("chmod 777 " + executerX64);
     runCommandAsRoot("chmod 777 " + executerArm);
-	runCommandAsRoot(executerX64);
-    runCommandAsRoot(executerArm);
+	std::string pid = std::to_string(getpid());
+	runCommandAsRoot(executerX64 + " " + pid);
+    runCommandAsRoot(executerArm + " " + pid);
 }
 
 
