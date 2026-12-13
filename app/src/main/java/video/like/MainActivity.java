@@ -215,8 +215,7 @@ public class MainActivity extends Activity {
 					   : "Architecture: " + abi + " (unsupported!) only arm64");
 			tv.setTextColor(ok ? Color.WHITE : Color.RED);
 		} catch (PackageManager.NameNotFoundException e) {
-			tv.setText("Error: " + packageGame + " is not installed");
-			tv.setTextColor(Color.RED);
+			tv.setVisibility(View.GONE);
 		}
 	}
 

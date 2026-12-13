@@ -105,7 +105,6 @@ public class Ui extends Service {
     String buttonTextColor = "#FFFFFFFF";
     String buttonPressedColor = "#35FFFFFF";
     String numberColor = "#FFFFFF";
-    String filePath = "/data/data/" + MainActivity.packageGame + "/files/Shader.txt";
     boolean firstClick = false, secondClick = false;
     Button btn;
     View mFloatingView;
