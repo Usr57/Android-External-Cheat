@@ -1,6 +1,6 @@
 #include "Scarecrow/Executable.h"
 
-std::string packageName = "com.mayobninjagames.zombiecubes2";
+std::string packageName = "com.mayoninjagames.zombiecubes2";
 std::string appUrl = "https://t.me/User5577akaVlad";
 
 extern "C"
