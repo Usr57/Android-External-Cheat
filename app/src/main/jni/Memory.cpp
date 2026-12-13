@@ -22,7 +22,7 @@ function(ExampleOff) {
 
 function(ExampleFreeze) {
     char* pkg = const_cast<char*>(processGame.c_str());
-    initXMemoryToolsOld(pkg, MODE_ROOT); // Old для работы с rx-p через /mem
+    initXMemoryToolsOld(pkg, MODE_ROOT); // Old для работы с r-xp через /mem
     SetSearchRange(CODE_APP);
     MemorySearch("1", TYPE_DWORD);
     MemoryOffset("2", 4, TYPE_DWORD);
@@ -80,33 +80,43 @@ function(ExampleInaccurate) {
 
 function(HexPatchOn) {
     char* pkg = const_cast<char*>(processGame.c_str());
-    return hexPatch(pkg, "0x2f696dc", "RET", "0", "libil2cpp.so"); // Offset, replace asm / hex, indent, libname
+    return hexPatch(pkg, "0x575750", "RET", "0", "libil2cpp.so"); // Offset / hex, replace asm / hex, отступ в байтах, libname
 }
 
 
 function(HexPatchOff) {
     char* pkg = const_cast<char*>(processGame.c_str());
-    return resPatch(pkg, "0x2f696dc", "0", "libil2cpp.so");
+    return resPatch(pkg, "0x575750", "0", "libil2cpp.so");
+}
+
+function(HexPatchHex) {
+    char* pkg = const_cast<char*>(processGame.c_str());
+    return hexPatch(pkg, "0x575750", "h C0 03 5F D6", "0", "libil2cpp.so");
+}
+
+function(HexPatchHex2) {
+    char* pkg = const_cast<char*>(processGame.c_str());
+    return hexPatch(pkg, "h 97 08 00 ?? ?? 00 00 00 EB 07 00 00 ?? ?? ?? 00 98 08 00 00 56 ?? 00 00 28 01 ?? ?? ?? ?? 00 00 00 00 00 00 4B", "h C0 03 5F D6", "0", "libil2cpp.so");
 }
 
 function(HookMethodOn) {
     char* pkg = const_cast<char*>(processGame.c_str());
-    return hookMethod(pkg, "0x8b38b8", "0x1043040", "libil2cpp.so");
+    return hookMethod(pkg, "0x575750", "0x1003040", "libil2cpp.so");
 }
 
 function(HookMethodOff) {
     char* pkg = const_cast<char*>(processGame.c_str());
-    return resPatch(pkg, "0x8b38b8", "0", "libil2cpp.so");
+    return resPatch(pkg, "0x575750", "0", "libil2cpp.so");
 }
 
 function(HookFieldOn) {
     char* pkg = const_cast<char*>(processGame.c_str());
-    return hookField(pkg, "0xC4D4B0", "10.5", "0x88", "libil2cpp.so");
+    return hookField(pkg, "0x575750", "12.3", "0xE4", "libil2cpp.so");
 }
 
 function(HookFieldOff) {
     char* pkg = const_cast<char*>(processGame.c_str());
-    return resPatch(pkg, "0xC4D4B0", "0", "libil2cpp.so");
+    return resPatch(pkg, "0x575750", "0", "libil2cpp.so");
 }
 
     /*
