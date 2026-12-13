@@ -97,9 +97,8 @@ injectSO(packageName, "libmain.so");
 ---
 
 ## Известные проблемы и баги
-На эмуляторах не работает hookMethod и hookField.
+На эмуляторах не работает hookMethod и hookField (если ваш процессор не ARM64, из-за кэширования JIT).
 
-Failed socket connection: Бывает при частых перезаходах, просто перезапустите приложение.
 
 
 
