@@ -79,6 +79,21 @@ int ExampleOn() {
 injectSO(packageName, "libmain.so"); 
 ```
 
+### 7. ASM чамсы
+Генерация и запись ASM кода в libGLESv2.so который даёт VISIBILITY_CHECK_SHADING. Тестировалось мало. Как и Chams.cpp, это только на OpenGL игры:
+
+```cpp
+if (GenerateChams(pkg, {444, 36, 348}, "_LightColor0", patch)) {
+        uint64_t cave = findCave(getPID(pkg), patch.pmtHex.size() / 2);
+        if (cave) {
+            snprintf(chamsFrom, sizeof(chamsFrom), "0x%llX", (unsigned long long) patch.drawRva);
+            snprintf(chamsTo, sizeof(chamsTo), "0x%llX", (unsigned long long) cave);
+            if (hexPatch(pkg, chamsTo, ("h " + patch.pmtHex).c_str(), "0", "libGLESv2.so") == 0)
+                hookMethod(pkg, chamsFrom, chamsTo, "libGLESv2.so");
+        }
+    }
+```
+
 
 
 ---
@@ -97,8 +112,7 @@ injectSO(packageName, "libmain.so");
 ---
 
 ## Известные проблемы и баги
-На эмуляторах не работает hookMethod и hookField (если ваш процессор не ARM64, из-за кэширования JIT).
-
+На эмуляторах не работает hookMethod и hookField (если ваш процессор не ARM64), из-за кэширования транслятора. Кроме того Assembly chams так же не будут работать. Возможно позже я решу эту проблему.
 
 
 
