@@ -253,6 +253,7 @@ public class Ui extends Service {
         backgroundDrawable.setColors(colors);
         backgroundDrawable.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
         expandedView.setBackground(backgroundDrawable);
+        expandedView.setClipToOutline(true);
 
         titleTextView.bringToFront();
         titleTextView.setOnLongClickListener(new View.OnLongClickListener() {
@@ -519,6 +520,7 @@ public class Ui extends Service {
             root.setOrientation(LinearLayout.VERTICAL);
             root.setPadding(0, 0, 0, 16);
             root.setBackground(dialogBg);
+            root.setClipToOutline(true);
             root.setForeground(dialogStroke);
 
             final TextView titleBtn = new TextView(Ui.this);
@@ -1315,7 +1317,3 @@ public class Ui extends Service {
         }
     }
 }
-
-
-
-
