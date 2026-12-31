@@ -119,6 +119,34 @@ function(HookFieldOff) {
     return resPatch(pkg, "0x575750", "0", "libil2cpp.so");
 }
 
+
+static char chamsFrom[32];
+static char chamsTo[32];   
+
+function(ChamsExtOn) {
+    const char* pkg = processGame.c_str();
+    ChamsPatch patch;
+    if (GenerateChams(pkg, {444, 36, 348}, "_LightColor0", patch)) { // points (можно оставить пустым), shader name
+        uint64_t cave = findCave(getPID(pkg), patch.pmtHex.size() / 2);
+        if (cave) {
+            snprintf(chamsFrom, sizeof(chamsFrom), "0x%llX", (unsigned long long) patch.drawRva);
+            snprintf(chamsTo, sizeof(chamsTo), "0x%llX", (unsigned long long) cave);
+            if (hexPatch(pkg, chamsTo, ("h " + patch.pmtHex).c_str(), "0", "libGLESv2.so") == 0)
+                hookMethod(pkg, chamsFrom, chamsTo, "libGLESv2.so");
+        }
+    }
+    return 0;
+}
+
+function(ChamsExtOff) {
+    const char* pkg = processGame.c_str();
+    if (chamsFrom[0]) {
+        resPatch(pkg, chamsFrom, "0", "libGLESv2.so");
+        resPatch(pkg, chamsTo, "0", "libGLESv2.so");
+    }
+    return 0;
+}
+
     /*
     TYPE_DWORD
 	TYPE_FLOAT

@@ -40,9 +40,13 @@ Java_video_like_Ui_Views(JNIEnv *env, jobject thiz, jobject ctx, jobject title, 
     Button(env, ctx, "Hook field", [](bool on) {
         Command(on ? "HookFieldOn" : "HookFieldOff");
     });
+	
+	Button(env, ctx, "Assembly chams", [](bool on) {
+        Command(on ? "ChamsExtOn" : "ChamsExtOff");
+    });
 
-    Category(env, ctx, "Chams Menu:");
-    ButtonOnce(env, ctx, "Inject chams lib", [] {
+    Category(env, ctx, "Internal chams:");
+    ButtonOnce(env, ctx, "Inject Internal lib", [] {
         injectSO(packageName, "libmain.so");
     });
 
