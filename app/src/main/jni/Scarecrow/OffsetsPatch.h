@@ -13,6 +13,7 @@
 #include <elf.h>
 #include <keystone.h>
 
+
 typedef const char* PACKAGENAME4patch;
 
 static int mem_handle = -1;
@@ -33,27 +34,6 @@ static int charToHexValue(char c) {
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
-}
-
-static int hexToBytes(const char *hexStr, unsigned char *output) {
-    size_t len = strlen(hexStr);
-    if (len % 2 != 0) {
-        return -1;
-    }
-
-    size_t byteLen = len / 2;
-    for (size_t i = 0; i < byteLen; i++) {
-        int high = charToHexValue(hexStr[i * 2]);
-        int low = charToHexValue(hexStr[i * 2 + 1]);
-
-        if (high == -1 || low == -1) {
-            return -1;
-        }
-
-        output[i] = (unsigned char)((high << 4) | low);
-    }
-
-    return (int)byteLen;
 }
 
 int getPID(PACKAGENAME4patch PackageName) {
@@ -204,6 +184,27 @@ int WriteBaseHex(long int addr, const unsigned char *bytes, size_t size) {
     return 0;
 }
 
+static int openMem(int pid, int flags) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/mem", pid);
+    return open(path, flags);
+}
+
+static bool restoreAt(long address) {
+    for (BackupNode *node = backup_list; node; node = node->next) {
+        if (node->address == address)
+            return WriteBaseHex(address, node->original_bytes, node->size) == 0;
+    }
+    return false;
+}
+
+static bool encodeBranch(long distance, unsigned char out[4]) {
+    if (distance % 4 != 0 || distance >= 0x8000000L || distance < -0x8000000L) return false;
+    uint32_t instruction = 0x14000000u | ((uint32_t)(distance / 4) & 0x3FFFFFFu);
+    memcpy(out, &instruction, 4);
+    return true;
+}
+
 static bool memoryBackup(int fd, long target_address, size_t patch_size) {
     if (fd == -1) return false;
     BackupNode *node = backup_list;
@@ -246,25 +247,22 @@ int readBytesFromLib(const char *filepath, long offset, unsigned char *output, s
 }
 
 static int parseRawHex(const char *s, unsigned char **out) {
-    size_t len = strlen(s);
-    char *digits = (char *)malloc(len + 1);
-    if (!digits) return -1;
+    unsigned char *bytes = (unsigned char *)malloc(strlen(s) / 2 + 1);
+    if (!bytes) return -1;
 
     size_t n = 0;
-    for (size_t i = 0; i < len; i++) {
-        if (isspace((unsigned char)s[i])) continue;
-        if (charToHexValue(s[i]) < 0) { free(digits); return -1; }
-        digits[n++] = s[i];
+    for (; *s; s++) {
+        if (isspace((unsigned char)*s)) continue;
+        int v = charToHexValue(*s);
+        if (v < 0) { free(bytes); return -1; }
+        if (n % 2 == 0) bytes[n / 2] = (unsigned char)(v << 4);
+        else bytes[n / 2] |= (unsigned char)v;
+        n++;
     }
-    digits[n] = '\0';
+    if (n == 0 || n % 2 != 0) { free(bytes); return -1; }
 
-    int size = -1;
-    if (n > 0 && n % 2 == 0) {
-        *out = (unsigned char *)malloc(n / 2);
-        if (*out) size = hexToBytes(digits, *out);
-    }
-    free(digits);
-    return size;
+    *out = bytes;
+    return (int)(n / 2);
 }
 
 static int assembleArm64(const char *text, uint64_t address, unsigned char **out) {
@@ -509,9 +507,7 @@ static int patternPatch(int pid, const char *pattern, const char *patchStr, long
     if (len <= 0) return -1;
 
     char *key = makePatternKey(pattern, modifier, moduleName);
-    char mem_path[64];
-    snprintf(mem_path, sizeof(mem_path), "/proc/%d/mem", pid);
-    mem_handle = key ? open(mem_path, O_RDWR) : -1;
+    mem_handle = key ? openMem(pid, O_RDWR) : -1;
     if (mem_handle == -1) {
         free(value);
         free(mask);
@@ -568,20 +564,14 @@ static int patternRestore(int pid, const char *pattern, long modifier, const cha
     char *key = makePatternKey(pattern, modifier, moduleName);
     if (!key) return -1;
 
-    char mem_path[64];
-    snprintf(mem_path, sizeof(mem_path), "/proc/%d/mem", pid);
-    mem_handle = open(mem_path, O_RDWR);
+    mem_handle = openMem(pid, O_RDWR);
     if (mem_handle == -1) { free(key); return -1; }
 
     int result = -1;
     kill(pid, SIGSTOP);
     for (PatternHit *h = pattern_hits; h; h = h->next) {
         if (h->pid != pid || strcmp(h->key, key) != 0) continue;
-        for (BackupNode *node = backup_list; node; node = node->next) {
-            if (node->address != h->address) continue;
-            if (WriteBaseHex(h->address, node->original_bytes, node->size) == 0) result = 0;
-            break;
-        }
+        if (restoreAt(h->address)) result = 0;
     }
     kill(pid, SIGCONT);
 
@@ -614,9 +604,7 @@ int hexPatch(PACKAGENAME4patch packageName, const char *offsetHex, const char *p
         return -1;
     }
 
-    char mem_path[64];
-    snprintf(mem_path, sizeof(mem_path), "/proc/%d/mem", pid);
-    mem_handle = open(mem_path, O_RDWR);
+    mem_handle = openMem(pid, O_RDWR);
     if (mem_handle == -1) {
         free(patch_bytes);
         return -1;
@@ -655,25 +643,12 @@ int resPatch(PACKAGENAME4patch packageName, const char *offsetHex, const char *o
     if (!parseOffset(offsetHex, &offset)) return -1;
     offset += modifier;
 
-    char mem_path[64];
-    snprintf(mem_path, sizeof(mem_path), "/proc/%d/mem", pid);
-    mem_handle = open(mem_path, O_RDWR);
+    mem_handle = openMem(pid, O_RDWR);
     if (mem_handle == -1) return -1;
 
     int result = -1;
     for (int i = 0; i < modules_count; i++) {
-        long target_address_ram = module_bases[i] + offset;
-
-        BackupNode *curr = backup_list;
-        while (curr) {
-            if (curr->address == target_address_ram) {
-                if (WriteBaseHex(target_address_ram, curr->original_bytes, curr->size) == 0) {
-                    result = 0;
-                }
-                break;
-            }
-            curr = curr->next;
-        }
+        if (restoreAt(module_bases[i] + offset)) result = 0;
     }
 
     close(mem_handle);
@@ -693,22 +668,10 @@ int hookMethod(PACKAGENAME4patch packageName, const char *offset1Hex, const char
     long offset1 = 0, offset2 = 0;
     if (!parseOffset(offset1Hex, &offset1) || !parseOffset(offset2Hex, &offset2)) return -1;
 
-    long distance_bytes = offset2 - offset1;
-    long distance_instructions = distance_bytes / 4;
-
-    if (distance_bytes % 4 != 0) return -1;
-    if (distance_instructions > 0x1FFFFFFF || distance_instructions < -0x20000000) return -1;
-
-    unsigned int instruction = (unsigned int)(distance_instructions & 0x3FFFFFF) | 0x14000000;
     unsigned char patch_bytes[4];
-    patch_bytes[0] = (unsigned char)(instruction & 0xFF);
-    patch_bytes[1] = (unsigned char)((instruction >> 8) & 0xFF);
-    patch_bytes[2] = (unsigned char)((instruction >> 16) & 0xFF);
-    patch_bytes[3] = (unsigned char)((instruction >> 24) & 0xFF);
+    if (!encodeBranch(offset2 - offset1, patch_bytes)) return -1;
 
-    char mem_path[64];
-    snprintf(mem_path, sizeof(mem_path), "/proc/%d/mem", pid);
-    mem_handle = open(mem_path, O_RDWR);
+    mem_handle = openMem(pid, O_RDWR);
     if (mem_handle == -1) return -1;
 
     int result = -1;
@@ -765,9 +728,7 @@ int hookField(PACKAGENAME4patch packageName, const char *offsetHex, const char *
     unsigned char patch_bytes[16];
     memcpy(patch_bytes, code, patch_size);
 
-    char mem_path[64];
-    snprintf(mem_path, sizeof(mem_path), "/proc/%d/mem", pid);
-    mem_handle = open(mem_path, O_RDWR);
+    mem_handle = openMem(pid, O_RDWR);
     if (mem_handle == -1) return -1;
 
     int result = -1;
@@ -788,4 +749,206 @@ int hookField(PACKAGENAME4patch packageName, const char *offsetHex, const char *
     mem_handle = -1;
     return result;
 }
+
+
+typedef struct SymbolTarget {
+    long base;
+    long rva;
+} SymbolTarget;
+
+static bool readExact(int fd, void *buf, size_t size, uint64_t offset) {
+    return pread64(fd, buf, size, (off64_t)offset) == (ssize_t)size;
+}
+
+static bool elfFindSymbol(const char *path, const char *name, long *rva_out) {
+    int fd = open(path, O_RDONLY);
+    if (fd == -1) return false;
+
+    bool ok = false;
+    Elf64_Shdr *sh = NULL;
+    size_t name_len = strlen(name) + 1;
+    char *cur = (char *)malloc(name_len);
+    Elf64_Ehdr eh;
+
+    if (!cur || !readExact(fd, &eh, sizeof(eh), 0)) goto done;
+    if (memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 || eh.e_ident[EI_CLASS] != ELFCLASS64) goto done;
+    if (eh.e_shentsize != sizeof(Elf64_Shdr) || eh.e_shnum == 0) goto done;
+
+    sh = (Elf64_Shdr *)malloc((size_t)eh.e_shnum * sizeof(Elf64_Shdr));
+    if (!sh || !readExact(fd, sh, (size_t)eh.e_shnum * sizeof(Elf64_Shdr), eh.e_shoff)) goto done;
+
+    for (int i = 0; i < eh.e_shnum && !ok; i++) {
+        if (sh[i].sh_type != SHT_DYNSYM && sh[i].sh_type != SHT_SYMTAB) continue;
+        if (sh[i].sh_entsize != sizeof(Elf64_Sym) || sh[i].sh_link >= eh.e_shnum) continue;
+
+        const Elf64_Shdr *str = &sh[sh[i].sh_link];
+        size_t count = sh[i].sh_size / sizeof(Elf64_Sym);
+
+        for (size_t j = 0; j < count; j++) {
+            Elf64_Sym sym;
+            if (!readExact(fd, &sym, sizeof(sym), sh[i].sh_offset + j * sizeof(sym))) break;
+            if (sym.st_shndx == SHN_UNDEF || sym.st_value == 0) continue;
+            if (ELF64_ST_TYPE(sym.st_info) != STT_FUNC) continue;
+            if (sym.st_name + name_len > str->sh_size) continue;
+            if (!readExact(fd, cur, name_len, str->sh_offset + sym.st_name)) continue;
+            if (memcmp(cur, name, name_len) != 0) continue;
+
+            *rva_out = (long)sym.st_value;
+            ok = true;
+            break;
+        }
+    }
+
+done:
+    free(sh);
+    free(cur);
+    close(fd);
+    return ok;
+}
+
+static int findSymbolTargets(int pid, const char *funcName, const char *moduleName, SymbolTarget *out) {
+    if (!funcName || !*funcName || !moduleName || !*moduleName) return 0;
+
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/maps", pid);
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+
+    snprintf(path, sizeof(path), "/proc/%d/mem", pid);
+    int memfd = open(path, O_RDONLY);
+    if (memfd == -1) { fclose(fp); return 0; }
+
+    int count = 0;
+    char line[512];
+    while (count < MAX_FOUND_MODULES && fgets(line, sizeof(line), fp)) {
+        unsigned long start = 0, file_offset = 0;
+        char perms[8] = {0};
+        if (sscanf(line, "%lx-%*lx %7s %lx", &start, perms, &file_offset) != 3) continue;
+        if (file_offset != 0 || !mapMatchesModule(line, moduleName)) continue;
+
+        line[strcspn(line, "\n")] = '\0';
+
+        long base = 0, rva = 0;
+        if (elfLoadBias(memfd, start, &base) != 1) continue;
+
+        bool exists = false;
+        for (int i = 0; i < count; i++) {
+            if (out[i].base == base) exists = true;
+        }
+        if (exists) continue;
+
+        char file_path[600];
+        snprintf(file_path, sizeof(file_path), "/proc/%d/root%s", pid, strchr(line, '/'));
+        if (!elfFindSymbol(file_path, funcName, &rva)) continue;
+
+        out[count].base = base;
+        out[count].rva = rva;
+        count++;
+    }
+
+    close(memfd);
+    fclose(fp);
+    return count;
+}
+
+int hexPatchByName(PACKAGENAME4patch packageName, const char *funcName, const char *patchStr, const char *offsetModifierStr, const char *moduleName) {
+    int pid = getPID(packageName);
+    if (pid == 0) return -1;
+
+    long modifier = 0;
+    if (!parseModifier(offsetModifierStr, &modifier)) return -1;
+
+    SymbolTarget targets[MAX_FOUND_MODULES];
+    int count = findSymbolTargets(pid, funcName, moduleName, targets);
+    if (count == 0) return -1;
+
+    mem_handle = openMem(pid, O_RDWR);
+    if (mem_handle == -1) return -1;
+
+    int result = -1;
+    kill(pid, SIGSTOP);
+    for (int i = 0; i < count; i++) {
+        long offset = targets[i].rva + modifier;
+        unsigned char *patch_bytes = NULL;
+        int patch_size = buildPatchBytes(patchStr, (uint64_t)offset, &patch_bytes);
+        if (patch_size <= 0) continue;
+
+        long target = targets[i].base + offset;
+        if (memoryBackup(mem_handle, target, patch_size) &&
+            WriteBaseHex(target, patch_bytes, patch_size) == 0) {
+            result = 0;
+        }
+        free(patch_bytes);
+    }
+    kill(pid, SIGCONT);
+
+    close(mem_handle);
+    mem_handle = -1;
+    return result;
+}
+
+int resPatchByName(PACKAGENAME4patch packageName, const char *funcName, const char *offsetModifierStr, const char *moduleName) {
+    int pid = getPID(packageName);
+    if (pid == 0) return -1;
+
+    long modifier = 0;
+    if (!parseModifier(offsetModifierStr, &modifier)) return -1;
+
+    SymbolTarget targets[MAX_FOUND_MODULES];
+    int count = findSymbolTargets(pid, funcName, moduleName, targets);
+    if (count == 0) return -1;
+
+    mem_handle = openMem(pid, O_RDWR);
+    if (mem_handle == -1) return -1;
+
+    int result = -1;
+    kill(pid, SIGSTOP);
+    for (int i = 0; i < count; i++) {
+        long target = targets[i].base + targets[i].rva + modifier;
+        if (restoreAt(target)) result = 0;
+    }
+    kill(pid, SIGCONT);
+
+    close(mem_handle);
+    mem_handle = -1;
+    return result;
+}
+
+int hookMethodByName(PACKAGENAME4patch packageName, const char *func1Name, const char *func2Name, const char *moduleName) {
+    int pid = getPID(packageName);
+    if (pid == 0) return -1;
+
+    SymbolTarget from[MAX_FOUND_MODULES], to[MAX_FOUND_MODULES];
+    int count = findSymbolTargets(pid, func1Name, moduleName, from);
+    int to_count = findSymbolTargets(pid, func2Name, moduleName, to);
+    if (count == 0 || to_count == 0) return -1;
+
+    mem_handle = openMem(pid, O_RDWR);
+    if (mem_handle == -1) return -1;
+
+    int result = -1;
+    kill(pid, SIGSTOP);
+    for (int i = 0; i < count; i++) {
+        for (int k = 0; k < to_count; k++) {
+            if (from[i].base != to[k].base) continue;
+
+            unsigned char patch_bytes[4];
+            if (!encodeBranch(to[k].rva - from[i].rva, patch_bytes)) break;
+
+            long target = from[i].base + from[i].rva;
+            if (memoryBackup(mem_handle, target, 4) &&
+                WriteBaseHex(target, patch_bytes, 4) == 0) {
+                result = 0;
+            }
+            break;
+        }
+    }
+    kill(pid, SIGCONT);
+
+    close(mem_handle);
+    mem_handle = -1;
+    return result;
+}
+
+#include "ChamsExt.h"
 
