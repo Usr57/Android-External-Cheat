@@ -71,6 +71,9 @@ public class Ui extends Service {
 	new java.util.LinkedHashMap<>();
     private String currentSubWindow = null;
 
+    private final ArrayList<Runnable> resetActions = new ArrayList<Runnable>();
+    private boolean resetting = false;
+
 	int[] rainbowColors = {
 		Color.rgb(255, 0, 0), Color.rgb(255, 140, 0), Color.rgb(255, 255, 0), Color.rgb(0, 255, 0),
 		Color.rgb(0, 191, 255), Color.rgb(106, 90, 205), Color.rgb(199, 21, 133), Color.rgb(255, 255, 255),
@@ -725,6 +728,7 @@ public class Ui extends Service {
 									public void onStartTrackingTouch(SeekBar s) {}
 									public void onStopTrackingTouch(SeekBar s) {}
 									public void onProgressChanged(SeekBar s, int i, boolean z) {
+									    if (resetting) return;
 										if (i < progress) {
 											s.setProgress(progress);
 											interInt.OnWrite(progress);
@@ -736,6 +740,7 @@ public class Ui extends Service {
 									}
 								});
 
+							trackSeekBar(seekBar, seekBarLabel, feature, progress);
 							seekBarContainer.addView(seekBarLabel);
 							seekBarContainer.addView(seekBar);
 							container.addView(seekBarContainer);
@@ -790,6 +795,7 @@ public class Ui extends Service {
 				}
 				int currentValue;
 				public void onProgressChanged(SeekBar seekBar, int i, boolean z) {
+				    if (resetting) return;
 					currentValue = i;
 					if (i < progress) {
 						seekBar.setProgress(progress);
@@ -803,6 +809,7 @@ public class Ui extends Service {
 				}
 			});
 
+		trackSeekBar(seekBar, seekBarLabel, feature, progress);
 		seekBarContainer.addView(seekBarLabel);
 		seekBarContainer.addView(seekBar);
         LinearLayout.LayoutParams sbParams = new LinearLayout.LayoutParams(
@@ -838,6 +845,7 @@ public class Ui extends Service {
 							button.setAllCaps(false);
 							button.setBackgroundColor(Color.parseColor("#00FFFFFF"));
 							final boolean[] isActive = {true};
+							trackButton(button, isActive);
 							button.setOnClickListener(new View.OnClickListener() {
 									@Override
 									public void onClick(View v) {
@@ -879,6 +887,7 @@ public class Ui extends Service {
         button.setBackgroundColor(Color.parseColor("#00FFFFFF"));
         final String buttonText = feature;
         final boolean[] isActive = {true};
+        trackButton(button, isActive);
 
         button.setOnClickListener(new View.OnClickListener() {
 				@Override
@@ -1061,6 +1070,7 @@ public class Ui extends Service {
 				}
 			});
 
+        trackLabel(button, featName, "");
         linearLayout.addView(button);
         patchContainer.addView(linearLayout);
     }
@@ -1107,6 +1117,7 @@ public class Ui extends Service {
 				}
 			});
 
+		trackLabel(button, featName, items[0]);
 		linearLayout.addView(button);
 		patchContainer.addView(linearLayout);
 	}
@@ -1158,9 +1169,51 @@ public class Ui extends Service {
 				}
 			});
 
+		trackLabel(button, featName, "Select...");
 		linearLayout.addView(button);
 		patchContainer.addView(linearLayout);
 	}
+   
+    public void resetElements() {
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+				@Override
+				public void run() {
+					resetting = true;
+					for (Runnable action : resetActions) action.run();
+					resetting = false;
+				}
+			});
+    }
+
+    private void trackButton(final Button button, final boolean[] isActive) {
+        resetActions.add(new Runnable() {
+				@Override
+				public void run() {
+					isActive[0] = true;
+					button.setTextSize(14.7f);
+					button.setBackgroundColor(Color.parseColor("#00FFFFFF"));
+				}
+			});
+    }
+
+    private void trackSeekBar(final SeekBar seekBar, final TextView label, final String name, final int min) {
+        resetActions.add(new Runnable() {
+				@Override
+				public void run() {
+					seekBar.setProgress(min);
+					label.setText(Html.fromHtml("<font face='roboto'>" + name + ": <font color='#FFFFFF'>" + min + "</font>"));
+				}
+			});
+    }
+
+    private void trackLabel(final Button button, final String name, final String value) {
+        resetActions.add(new Runnable() {
+				@Override
+				public void run() {
+					button.setText(Html.fromHtml(name + ": <font color='" + numberColor + "'>" + value + "</font>"));
+				}
+			});
+    }
 
 	public void updateShaderList(final String shaderName) {
 		new Handler(Looper.getMainLooper()).post(new Runnable() {
