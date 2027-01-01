@@ -18,8 +18,11 @@
 #include "Scarecrow/OffsetsPatch.h"
 #include "Scarecrow/Obfuscate.h"
 #include <atomic>
+#include <mutex>
+#include <dirent.h>
 
 inline std::string processGame = "";
+inline std::mutex processMutex;
 
 using CommandFunc = std::function<int()>; 
 inline std::map<std::string, CommandFunc>& getCommandMap() {
@@ -52,6 +55,56 @@ inline std::string readFileContent(const std::string& path) {
 
 
 inline std::atomic<bool> serverRunning{true};
+inline std::atomic<unsigned> resetCounter{0};
+
+inline bool isProcess(int pid, const std::string& name) {
+    std::ifstream file("/proc/" + std::to_string(pid) + "/cmdline");
+    std::string arg0;
+    std::getline(file, arg0, '\0');
+    return arg0 == name;
+}
+
+inline int findPid(const std::string& name) {
+    DIR* dir = opendir("/proc");
+    if (!dir) return 0;
+    int result = 0;
+    while (dirent* entry = readdir(dir)) {
+        int pid = std::atoi(entry->d_name);
+        if (pid > 0 && isProcess(pid, name)) {
+            result = pid;
+            break;
+        }
+    }
+    closedir(dir);
+    return result;
+}
+
+inline void processMonitorThread() {
+    std::string watched;
+    int pid = 0;
+    while (serverRunning) {
+        std::string name;
+        {
+            std::lock_guard<std::mutex> lock(processMutex);
+            name = processGame;
+        }
+        if (name != watched) {
+            watched = name;
+            pid = 0;
+        }
+        if (!watched.empty()) {
+            if (pid != 0 && !isProcess(pid, watched)) {
+                pid = 0;
+                ++resetCounter;
+            }
+            if (pid == 0) {
+                pid = findPid(watched);
+                if (pid != 0) ++resetCounter;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+}
 
 inline void socketServerThread() {
     int server_fd, client_fd;
@@ -96,9 +149,13 @@ inline void socketServerThread() {
             std::string command(buffer, bytes_received);
 
             if (command.rfind("SET_PKG:", 0) == 0) {
+                std::lock_guard<std::mutex> lock(processMutex);
                 processGame = command.substr(8);
             } else if (command == "STOP_SERVER") {
                 serverRunning = false;
+            } else if (command == "STATE") {
+                std::string reply = std::to_string(resetCounter.load());
+                send(client_fd, reply.c_str(), reply.size(), MSG_NOSIGNAL);
             } else {
                 auto& map = getCommandMap();
                 if (map.count(command)) {
@@ -116,5 +173,6 @@ inline struct AutoInit {
     AutoInit() {
         std::thread listener(socketServerThread);
         listener.detach();
+        std::thread(processMonitorThread).detach();
     }
 } auto_initializer;
