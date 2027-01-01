@@ -172,7 +172,54 @@ bool shaderWrite(const std::string& name) {
 static JavaVM* globalVm = nullptr;
 static jobject globalUiObj = nullptr;
 
+int ServerState() {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(5588);
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+    struct timeval timeout = {0, 500000};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+
+    int result = -1;
+    if (connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == 0 && send(fd, "STATE", 5, MSG_NOSIGNAL) == 5) {
+        char reply[16] = {0};
+        if (recv(fd, reply, sizeof(reply) - 1, 0) > 0) result = std::atoi(reply);
+    }
+    close(fd);
+    return result;
+}
+
+void resetMenu() {
+    ui::ResetToggles();
+    if (!globalVm || !globalUiObj) return;
+    JNIEnv* env;
+    if (globalVm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+    jclass uiClass = env->GetObjectClass(globalUiObj);
+    jmethodID reset = env->GetMethodID(uiClass, "resetElements", "()V");
+    if (reset) env->CallVoidMethod(globalUiObj, reset);
+    env->DeleteLocalRef(uiClass);
+    globalVm->DetachCurrentThread();
+}
+
+void StateWatchThread() {
+    int last = -1;
+    while (true) {
+        int state = ServerState();
+        if (state >= 0) {
+            if (last >= 0 && state != last) resetMenu();
+            last = state;
+        }
+        usleep(500000);
+    }
+}
+
 void LogReceiverThread() {
+    std::thread(StateWatchThread).detach();
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd < 0) return;
     
