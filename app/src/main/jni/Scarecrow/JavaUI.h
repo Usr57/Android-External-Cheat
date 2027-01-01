@@ -8,12 +8,15 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <atomic>
+#include <vector>
 
 namespace ui {
     struct Registry {
         std::mutex mtx;
         std::unordered_map<int, std::function<void(int)>> handlers;
         int nextId = 1;
+        std::vector<std::shared_ptr<std::atomic<bool>>> toggles;
     };
     inline Registry &R() { static Registry r; return r; }
 
@@ -21,6 +24,19 @@ namespace ui {
         std::lock_guard<std::mutex> l(R().mtx);
         R().handlers.clear();
         R().nextId = 1;
+        R().toggles.clear();
+    }
+
+    inline std::shared_ptr<std::atomic<bool>> NewToggle() {
+        auto state = std::make_shared<std::atomic<bool>>(false);
+        std::lock_guard<std::mutex> l(R().mtx);
+        R().toggles.push_back(state);
+        return state;
+    }
+   
+    inline void ResetToggles() {
+        std::lock_guard<std::mutex> l(R().mtx);
+        for (auto &t : R().toggles) t->store(false);
     }
 
     inline int Register(std::function<void(int)> fn) {
@@ -43,10 +59,11 @@ namespace ui {
 }
 
 inline void Button(JNIEnv *env, jobject ctx, const char *name, std::function<void(bool)> fn){
-    auto state = std::make_shared<bool>(false);
+    auto state = ui::NewToggle();
     int id = ui::Register([state, fn](int) {
-        *state = !*state;
-        fn(*state);
+        bool on = !state->load();
+        state->store(on);
+        fn(on);
     });
 
     jclass BTN = env->GetObjectClass(ctx);
